@@ -1,0 +1,112 @@
+{
+  "generatedAt": "2026-12-17T23:36:24.030Z",
+  "disclosure": "Scripted test harness; no live user content or credentials. The Gemini-role branch uses deterministic fake responses.",
+  "results": [
+    {
+      "caseId": "offline_fallback",
+      "mode": "Local recovery",
+      "stoppedBy": "quality_gate_passed",
+      "revisions": 0,
+      "events": [
+        {
+          "agent": "Knowledge Tool",
+          "action": "search_troubleshooting_kb",
+          "status": "ok",
+          "summary": "Retrieved wifi-offline with 3 steps"
+        },
+        {
+          "agent": "Coordinator",
+          "action": "activate_local_recovery",
+          "status": "recovered",
+          "summary": "Gemini unavailable; deterministic offline workflow active"
+        },
+        {
+          "agent": "Diagnostician",
+          "action": "classify_issue",
+          "status": "ok",
+          "summary": "Likely category: wifi-offline; keyword match only"
+        },
+        {
+          "agent": "Solution Planner",
+          "action": "draft_safe_checks",
+          "status": "ok",
+          "summary": "3 reversible checks with observations"
+        },
+        {
+          "agent": "Safety Reviewer",
+          "action": "review_safety",
+          "status": "pass",
+          "summary": "Do not factory-reset the router as an early troubleshooting step."
+        },
+        {
+          "agent": "Critic",
+          "action": "review_coverage",
+          "status": "pass",
+          "summary": "Ordered checks; asks for an observable result"
+        },
+        {
+          "agent": "Coordinator",
+          "action": "stop_loop",
+          "status": "stopped",
+          "summary": "Quality gates passed; no revision required"
+        }
+      ]
+    },
+    {
+      "caseId": "scripted_agent_chain",
+      "mode": "Gemini multi-agent",
+      "stoppedBy": "quality_gate_passed",
+      "revisions": 0,
+      "events": [
+        {
+          "agent": "Knowledge Tool",
+          "action": "search_troubleshooting_kb",
+          "status": "ok",
+          "summary": "Retrieved wifi-offline with 3 steps"
+        },
+        {
+          "agent": "Coordinator",
+          "action": "start_agent_chain",
+          "status": "ok",
+          "summary": "Triage -> KB tool -> planner -> safety reviewer -> critic -> bounded revision"
+        },
+        {
+          "agent": "Diagnostician",
+          "action": "classify_issue",
+          "status": "ok",
+          "summary": "Category: network connectivity"
+        },
+        {
+          "agent": "Solution Planner",
+          "action": "handoff_from_diagnostician",
+          "status": "ok",
+          "summary": "Planner received triage and KB tool data"
+        },
+        {
+          "agent": "Solution Planner",
+          "action": "draft_plan",
+          "status": "ok",
+          "summary": "Prepared the first check and expected result"
+        },
+        {
+          "agent": "Safety Reviewer",
+          "action": "review_safety",
+          "status": "pass",
+          "summary": "Only a reversible comparison check."
+        },
+        {
+          "agent": "Critic",
+          "action": "review_actionability",
+          "status": "pass",
+          "summary": "Concrete check, expected observation, and follow-up are present."
+        },
+        {
+          "agent": "Coordinator",
+          "action": "stop_loop",
+          "status": "stopped",
+          "summary": "Quality gates passed"
+        }
+      ]
+    }
+  ]
+}

@@ -1,837 +1,136 @@
-
 "use client";
+import {useState,useRef,useEffect} from "react";
 
-import { useState } from "react";
-
-const examples = [
-  "My laptop connects to Wi-Fi but websites won't load.",
-  "My computer is running extremely slowly.",
-  "My printer is connected but won't print.",
-  "My Bluetooth mouse randomly stopped working.",
-  "My computer keeps overheating and shutting down."
-];
-
-export default function Home() {
-  const [problem, setProblem] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [diagnosis, setDiagnosis] = useState(null);
-  const [error, setError] = useState("");
-
-  async function diagnoseProblem() {
-    if (!problem.trim() || loading) return;
-
-    setLoading(true);
-    setDiagnosis(null);
-    setError("");
-
-    try {
-      const response = await fetch("/api/diagnose", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ problem })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || "Diagnosis failed.");
-      }
-
-      const classification =
-        data.classification || {
-          category: data.category || "General IT Support",
-          severity: data.severity || "Not specified",
-          confidence: data.confidence || 0
-        };
-
-      const solutions = Array.isArray(data.solutions)
-        ? data.solutions
-        : Array.isArray(data.toolsUsed)
-          ? data.toolsUsed.find(
-              item =>
-                item.tool === "troubleshooting_guide" ||
-                item.name === "troubleshooting_guide"
-            )?.result || []
-          : [];
-
-      setDiagnosis({
-        classification,
-        explanation: data.explanation || "Your diagnosis is complete.",
-        solutions,
-        toolsUsed: data.toolsUsed || []
-      });
-
-    } catch (err) {
-      setError(err.message || "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
+export default function Home(){
+  const [messages,setMessages]=useState([]);
+  const [draft,setDraft]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [trace,setTrace]=useState([]);
+  
+  const end=useRef(null);
+  const input=useRef(null);
+  useEffect(()=>{
+    if(messages.length) end.current?.scrollIntoView({block:"nearest"});
+    if(!busy && messages.length) input.current?.focus();
+  },[messages,busy]);
+  async function send(text){
+    if(busy || !text.trim()) return;
+    const next=[...messages,{role:"user",text:text.trim()}];
+    setMessages(next); setBusy(true); setDraft(""); setError("");
+    try{
+      const res=await fetch("/api/diagnose",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({messages:next.length>21?[next[0],next[1],...next.slice(-19)]:next})});
+      const data=await res.json();
+      if(!res.ok || !data.reply) throw Error(data.error);
+      setMessages([...next,{role:"assistant",text:data.reply,mode:data.mode}]);
+      setTrace(data.events ?? []);
+    }catch(err){
+      setMessages(messages); setDraft(text); setError(err.message || "Couldn’t get a reply. Please try again.");
+    }finally{setBusy(false)}
   }
-
-  function resetDiagnosis() {
-    setProblem("");
-    setDiagnosis(null);
-    setError("");
-  }
-
-  return (
-    <main className="app">
-      <style jsx global>{`
-        * {
-          box-sizing: border-box;
-        }
-
-        body {
-          margin: 0;
-          background: #080d18;
-          color: #e5edf9;
-          font-family: Arial, Helvetica, sans-serif;
-        }
-
-        button, textarea {
-          font: inherit;
-        }
-
-        button {
-          cursor: pointer;
-        }
-
-        .app {
-          min-height: 100vh;
-          background:
-            radial-gradient(ellipse at 50% -15%, #172c50 0%, transparent 48%),
-            #080d18;
-        }
-
-        .navbar {
-          min-height: 76px;
-          padding: 0 7%;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          border-bottom: 1px solid #1d2a40;
-          background: rgba(8, 13, 24, 0.88);
-        }
-
-        .brand {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          font-size: 21px;
-          font-weight: 800;
-          letter-spacing: -0.7px;
-        }
-
-        .brand-icon {
-          width: 38px;
-          height: 38px;
-          display: grid;
-          place-items: center;
-          border-radius: 11px;
-          color: white;
-          background: linear-gradient(135deg, #3b82f6, #06b6d4);
-          box-shadow: 0 5px 22px #2563eb40;
-          font-size: 21px;
-        }
-
-        .brand span {
-          color: #60a5fa;
-        }
-
-        .status {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          color: #9aabc4;
-          font-size: 13px;
-        }
-
-        .status-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: #22c55e;
-          box-shadow: 0 0 12px #22c55e99;
-        }
-
-        .container {
-          max-width: 1050px;
-          margin: auto;
-          padding: 65px 25px 60px;
-        }
-
-        .hero {
-          text-align: center;
-          margin-bottom: 42px;
-        }
-
-        .eyebrow {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 8px 13px;
-          border: 1px solid #28456b;
-          border-radius: 30px;
-          background: #12233c;
-          color: #7dd3fc;
-          font-size: 12px;
-          font-weight: 700;
-          letter-spacing: 1px;
-          text-transform: uppercase;
-        }
-
-        .hero h1 {
-          margin: 23px 0 14px;
-          font-size: clamp(34px, 5vw, 53px);
-          line-height: 1.13;
-          letter-spacing: -2px;
-          color: #f1f6ff;
-        }
-
-        .gradient-text {
-          background: linear-gradient(90deg, #60a5fa, #22d3ee);
-          background-clip: text;
-          -webkit-background-clip: text;
-          color: transparent;
-        }
-
-        .hero p {
-          max-width: 620px;
-          margin: auto;
-          color: #91a1ba;
-          font-size: 16px;
-          line-height: 1.8;
-        }
-
-        .main-card {
-          background: linear-gradient(145deg, #111d30, #0d1728);
-          border: 1px solid #253650;
-          border-radius: 18px;
-          padding: 30px;
-          box-shadow: 0 25px 70px #00000035;
-        }
-
-        .section-heading {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 18px;
-        }
-
-        .section-heading h2 {
-          margin: 0;
-          font-size: 18px;
-          color: #eaf2ff;
-        }
-
-        .optional {
-          color: #71839e;
-          font-size: 12px;
-        }
-
-        .input-area {
-          width: 100%;
-          min-height: 155px;
-          padding: 19px;
-          resize: vertical;
-          outline: none;
-          border: 1px solid #30425e;
-          border-radius: 12px;
-          background: #091321;
-          color: #e5edf9;
-          font-size: 15px;
-          line-height: 1.7;
-          transition: border 0.2s, box-shadow 0.2s;
-        }
-
-        .input-area:focus {
-          border-color: #3b82f6;
-          box-shadow: 0 0 0 3px #3b82f61c;
-        }
-
-        .input-area::placeholder {
-          color: #64748b;
-        }
-
-        .examples {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 9px;
-          margin-top: 16px;
-        }
-
-        .example-btn {
-          padding: 9px 12px;
-          border: 1px solid #2a3a53;
-          border-radius: 8px;
-          background: #132139;
-          color: #9eb3d0;
-          font-size: 12px;
-          transition: 0.2s;
-        }
-
-        .example-btn:hover {
-          border-color: #3b82f6;
-          color: #bfdbfe;
-          background: #1a3152;
-        }
-
-        .submit-row {
-          display: flex;
-          align-items: center;
-          justify-content: flex-end;
-          gap: 15px;
-          margin-top: 24px;
-        }
-
-        .submit-btn {
-          padding: 14px 23px;
-          border: none;
-          border-radius: 10px;
-          background: linear-gradient(110deg, #2563eb, #0891b2);
-          color: white;
-          font-size: 14px;
-          font-weight: 700;
-          box-shadow: 0 6px 20px #2563eb35;
-          transition: 0.2s;
-        }
-
-        .submit-btn:hover:not(:disabled) {
-          transform: translateY(-2px);
-          box-shadow: 0 9px 26px #2563eb55;
-        }
-
-        .submit-btn:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        .loading-panel {
-          margin-top: 28px;
-          padding: 30px;
-          text-align: center;
-          background: #0a1728;
-          border: 1px solid #28456b;
-          border-radius: 12px;
-        }
-
-        .loader {
-          width: 32px;
-          height: 32px;
-          margin: 0 auto 15px;
-          border: 3px solid #263d5d;
-          border-top-color: #38bdf8;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-
-        .loading-panel strong {
-          color: #bfdbfe;
-        }
-
-        .loading-panel p {
-          color: #8194af;
-          font-size: 13px;
-        }
-
-        .error-panel {
-          margin-top: 25px;
-          padding: 18px;
-          border: 1px solid #7f303b;
-          border-radius: 10px;
-          background: #351923;
-          color: #fecaca;
-          line-height: 1.6;
-        }
-
-        .results {
-          margin-top: 35px;
-          animation: appear 0.4s ease;
-        }
-
-        @keyframes appear {
-          from {
-            opacity: 0;
-            transform: translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .results-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 18px;
-        }
-
-        .results-header h2 {
-          margin: 0;
-          font-size: 21px;
-        }
-
-        .complete-label {
-          color: #4ade80;
-          font-size: 12px;
-          font-weight: 700;
-        }
-
-        .summary-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 14px;
-          margin-bottom: 18px;
-        }
-
-        .summary-card {
-          padding: 18px;
-          border: 1px solid #2b3c56;
-          border-radius: 12px;
-          background: #0b1728;
-          min-width: 0;
-        }
-
-        .summary-card small {
-          display: block;
-          margin-bottom: 10px;
-          color: #8194af;
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 1px;
-          text-transform: uppercase;
-        }
-
-        .summary-card strong {
-          color: #bfdbfe;
-          font-size: 15px;
-          overflow-wrap: anywhere;
-        }
-
-        .severity {
-          display: inline-flex;
-          padding: 5px 10px;
-          border-radius: 6px;
-          background: #3b2b19;
-          color: #fbbf24 !important;
-          font-size: 13px !important;
-        }
-
-        .result-content {
-          padding: 25px;
-          border: 1px solid #293b56;
-          border-radius: 12px;
-          background: #0b1728;
-        }
-
-        .result-content h3 {
-          margin: 0 0 18px;
-          color: #7dd3fc;
-          font-size: 18px;
-        }
-
-        .explanation {
-          color: #c3d0e2;
-          font-size: 14px;
-          line-height: 1.8;
-          margin: 0 0 22px;
-        }
-
-        .solutions-heading {
-          color: #e0f2fe;
-          font-size: 16px;
-          margin: 22px 0 15px;
-        }
-
-        .solution-list {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .solution-item {
-          display: flex;
-          align-items: flex-start;
-          gap: 13px;
-          padding: 14px;
-          border: 1px solid #263a54;
-          border-radius: 10px;
-          background: #091522;
-          color: #c3d0e2;
-          font-size: 14px;
-          line-height: 1.7;
-        }
-
-        .step-number {
-          flex-shrink: 0;
-          width: 27px;
-          height: 27px;
-          display: grid;
-          place-items: center;
-          border-radius: 7px;
-          background: #19385b;
-          color: #7dd3fc;
-          font-size: 12px;
-          font-weight: 700;
-        }
-
-        .no-solutions {
-          color: #fbbf24;
-          padding: 14px;
-          border: 1px solid #59451e;
-          border-radius: 9px;
-          background: #241e12;
-          font-size: 13px;
-          line-height: 1.7;
-        }
-
-        .tools-panel {
-          margin-top: 18px;
-          padding: 20px;
-          border: 1px solid #29445b;
-          border-radius: 12px;
-          background: #0c1c2b;
-        }
-
-        .tools-title {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          margin-bottom: 14px;
-        }
-
-        .tools-title strong {
-          color: #86efac;
-          font-size: 14px;
-        }
-
-        .tool-count {
-          color: #8ca2bc;
-          font-size: 12px;
-        }
-
-        .tool-item {
-          margin-top: 10px;
-          padding: 14px;
-          border: 1px solid #263a4f;
-          border-radius: 9px;
-          background: #091522;
-        }
-
-        .tool-item summary {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          color: #bfdbfe;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-        }
-
-        .tool-item pre {
-          margin: 15px 0 0;
-          color: #a9bdd5;
-          font-size: 12px;
-          line-height: 1.7;
-          white-space: pre-wrap;
-          overflow-wrap: anywhere;
-        }
-
-        .tool-success {
-          color: #4ade80;
-          font-size: 11px;
-        }
-
-        .reset-row {
-          display: flex;
-          justify-content: flex-end;
-          margin-top: 18px;
-        }
-
-        .reset-btn {
-          padding: 9px 13px;
-          border: 1px solid #344762;
-          border-radius: 8px;
-          background: transparent;
-          color: #a9bdd5;
-          font-size: 12px;
-        }
-
-        .reset-btn:hover {
-          border-color: #60a5fa;
-          color: white;
-        }
-
-        .footer {
-          padding: 25px;
-          border-top: 1px solid #1d2a40;
-          text-align: center;
-          color: #61738d;
-          font-size: 12px;
-        }
-
-        @media (max-width: 650px) {
-          .navbar {
-            padding: 0 20px;
-          }
-
-          .container {
-            padding: 42px 15px;
-          }
-
-          .hero h1 {
-            letter-spacing: -1px;
-          }
-
-          .main-card {
-            padding: 20px;
-          }
-
-          .summary-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .submit-row {
-            align-items: stretch;
-            flex-direction: column;
-          }
-
-          .submit-btn {
-            width: 100%;
-          }
-
-          .results-header {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-
-          .section-heading {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-        }
-      `}</style>
-
-      <header className="navbar">
-        <div className="brand">
-          <div className="brand-icon">✦</div>
-          <div>
-            FixIt <span>AI</span>
-          </div>
-        </div>
-
-        <div className="status">
-          <span className="status-dot" />
-          System Online
-        </div>
-      </header>
-
-      <div className="container">
-        <section className="hero">
-          <div className="eyebrow">
-            ✦ INTELLIGENT IT SUPPORT
-          </div>
-
-          <h1>
-            IT problems, meet your
-            <br />
-            <span className="gradient-text">
-              intelligent solution.
-            </span>
-          </h1>
-
-          <p>
-            Your personal IT troubleshooting assistant.
-            Describe an issue and let FixIt investigate,
-            classify the problem, and build a step-by-step solution.
-          </p>
-        </section>
-
-        <section className="main-card">
-          <div className="section-heading">
-            <h2>Describe Your IT Problem</h2>
-            <span className="optional">Diagnostic Assistant</span>
-          </div>
-
-          <textarea
-            className="input-area"
-            value={problem}
-            onChange={e => setProblem(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                diagnoseProblem();
-              }
-            }}
-            placeholder="Tell FixIt what's going wrong. Include error messages, symptoms, or troubleshooting you've already tried..."
-          />
-
-          <div className="examples">
-            {examples.map((example, index) => (
-              <button
-                key={index}
-                className="example-btn"
-                onClick={() => setProblem(example)}
-                type="button"
-              >
-                + {example}
-              </button>
-            ))}
-          </div>
-
-          <div className="submit-row">
-            <button
-              className="submit-btn"
-              onClick={diagnoseProblem}
-              disabled={loading || !problem.trim()}
-              type="button"
-            >
-              {loading ? "Analyzing..." : "Run Diagnosis →"}
-            </button>
-          </div>
-
-          {loading && (
-            <div className="loading-panel">
-              <div className="loader" />
-              <strong>FixIt is investigating...</strong>
-              <p>
-                Analyzing symptoms and generating troubleshooting steps.
-              </p>
-            </div>
-          )}
-
-          {error && (
-            <div className="error-panel">
-              <strong>Diagnosis Error</strong>
-              <p>{error}</p>
-            </div>
-          )}
-
-          {diagnosis && (
-            <section className="results">
-              <div className="results-header">
-                <h2>Diagnosis Results</h2>
-                <div className="complete-label">
-                  ✓ ANALYSIS COMPLETE
-                </div>
-              </div>
-
-              <div className="summary-grid">
-                <div className="summary-card">
-                  <small>Issue Category</small>
-                  <strong>
-                    {diagnosis.classification.category}
-                  </strong>
-                </div>
-
-                <div className="summary-card">
-                  <small>Severity Level</small>
-                  <strong className="severity">
-                    {diagnosis.classification.severity}
-                  </strong>
-                </div>
-
-                <div className="summary-card">
-                  <small>Confidence</small>
-                  <strong>
-                    {diagnosis.classification.confidence
-                      ? `${diagnosis.classification.confidence}%`
-                      : "Not specified"}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="result-content">
-                <h3>✦ Troubleshooting Report</h3>
-
-                <p className="explanation">
-                  {diagnosis.explanation}
-                </p>
-
-                <h4 className="solutions-heading">
-                  Recommended Troubleshooting Steps
-                </h4>
-
-                {diagnosis.solutions.length > 0 ? (
-                  <div className="solution-list">
-                    {diagnosis.solutions.map((solution, index) => (
-                      <div className="solution-item" key={index}>
-                        <span className="step-number">
-                          {index + 1}
-                        </span>
-                        <span>{solution}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="no-solutions">
-                    No troubleshooting steps were returned. Please try
-                    again or describe the issue in more detail.
-                  </div>
-                )}
-              </div>
-
-              {diagnosis.toolsUsed.length > 0 && (
-                <div className="tools-panel">
-                  <div className="tools-title">
-                    <strong>⚙ Diagnostic Execution Log</strong>
-                    <span className="tool-count">
-                      {diagnosis.toolsUsed.length} tools executed
-                    </span>
-                  </div>
-
-                  {diagnosis.toolsUsed.map((tool, index) => (
-                    <details className="tool-item" key={index}>
-                      <summary>
-                        <span>
-                          {tool.tool || tool.name || `Diagnostic Tool ${index + 1}`}
-                        </span>
-                        <span className="tool-success">
-                          ✓ Executed
-                        </span>
-                      </summary>
-
-                      <pre>
-                        {JSON.stringify(
-                          tool.result ?? tool,
-                          null,
-                          2
-                        )}
-                      </pre>
-                    </details>
-                  ))}
-                </div>
-              )}
-
-              <div className="reset-row">
-                <button
-                  className="reset-btn"
-                  onClick={resetDiagnosis}
-                  type="button"
-                >
-                  ↻ Start New Diagnosis
-                </button>
-              </div>
-            </section>
-          )}
-        </section>
-      </div>
-
-      <footer className="footer">
-        FixIt AI © 2026 · IT Troubleshooting Assistant
-      </footer>
-    </main>
-  );
+  const [topic,setTopic]=useState("Popular");
+  const chat=messages.length>0;
+  return <main id="top" className={chat?"chat":""}>
+    <header><strong><i>✦</i> FixIt <em>AI</em></strong>
+    {chat?<button disabled={busy} onClick={()=>{setMessages([]);setTrace([]);setError("");setDraft("")}}>＋ New issue</button>:<a href="#questions">Browse questions ↓</a>}</header>
+    {!chat && <section className="hero">
+      <div><small>AI TECH SUPPORT</small>
+      <h1>Let’s fix your tech<br/><em>together.</em></h1>
+      <p>Tell FixIt AI what’s going wrong. It explains likely causes and walks you through one check at a time. Tell it what happened, and it’ll adjust the next step.</p></div>
+      <Illustration/>
+    </section>}
+    {chat && <section className="thread" aria-live="polite">
+      {messages.map((m,i)=><div key={i} className={m.role}>{m.mode && <small>✦ FixIt AI · {m.mode}</small>}{m.text.split(/(\*\*[^*]+\*\*)/g).map((part,j)=>j%2?<b key={j}>{part.slice(2,-2)}</b>:part)}</div>)}
+      {busy && <p>Running the support team and checking local guidance.</p>}
+      {trace.length>0 && <details className="agent-panel" open><summary>Agent handoffs &amp; tool log</summary><ol>{trace.map((item,i)=><li key={i}><b>{item.agent}</b><span> · {item.action} ({item.status})</span><small>{item.summary}</small></li>)}</ol></details>}
+      <span ref={end}/>
+    </section>}
+    <footer>
+    {error && <p role="alert">{error}</p>}
+    <form onSubmit={e=>{e.preventDefault();send(draft)}}>
+      <textarea ref={input} aria-label="Describe your technical issue" maxLength={3000} disabled={busy} rows={2} value={draft} onChange={e=>setDraft(e.target.value)} placeholder={chat?"What happened when you tried that?":"What’s going wrong? Include your device and any error message…"} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(draft)}}}/>
+      <button disabled={busy||!draft.trim()}>{chat?"Send":"Start chat"} ↑</button>
+    </form>Messages go to Gemini. Leave out passwords, keys and personal details. Chat clears on refresh.</footer>
+    {!chat && <section id="questions"><h2>Try a common question</h2>
+    <nav aria-label="Question topics">{Object.keys(topics).map(t=><button key={t} aria-pressed={t===topic} onClick={()=>setTopic(t)}>{t}</button>)}</nav>
+    <div className="grid">{topics[topic].map(([icon,q])=><button key={q} onClick={()=>send(q)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[icon]}/></svg>{q}<span>↗</span></button>)}</div></section>}
+    {!chat && <section className="about">
+      <h2>How FixIt AI helps</h2>
+      <div><article><b>01 · Describe the problem</b><p>Start with your device, what you expected and what happened instead. Mention anything you’ve already tried.</p></article>
+      <article><b>02 · Try one check</b><p>FixIt AI explains what to look for and why. You stay in control. It can’t see your screen or change your settings.</p></article>
+      <article><b>03 · Share the result</b><p>Even “that didn’t work” helps. Reply in the same chat so FixIt AI can narrow down the cause and suggest another step.</p></article></div>
+      <a href="#top">Ask your question ↑</a>
+    </section>}
+  </main>
 }
+
+const icons=[
+"M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16M12 20h.1",
+"M3 4h18v13H3zM8 21h8M12 17v4",
+"M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1",
+"M3 7h16v11H3zM22 11v3M6 10v5M9 10v5",
+"M4 9h4l5-5v16l-5-5H4zM17 9q3 3 0 6M20 6q5 6 0 12",
+"M4 3h16v18H4zM4 8h16M8 5.5h.1M9 12l6 6M15 12l-6 6"
+];
+const topics={
+Popular:[[0,"Why am I connected to Wi-Fi but can’t get online?"],[1,"Why is my laptop so slow when it starts up?"],[2,"Why does my printer say it’s offline?"],[3,"Why does my phone battery drain so fast?"],[4,"Why can’t anyone hear me on video calls?"],[5,"How do I fix an app that keeps crashing?"]],
+"Internet":[[0,"Why does my Wi-Fi drop every few minutes?"],[0,"Why is my connection slow in just one room?"],[0,"Why does one website refuse to load?"],[0,"How can I tell if my router is the problem?"]],
+"Computers":[[1,"Why is my second monitor blank?"],[1,"What can I safely do to free up disk space?"],[1,"Why won’t Windows finish updating?"],[1,"Why does my Mac freeze when I open a browser?"]],
+"Phones":[[3,"Why won’t my phone charge past 80%?"],[3,"Why does my Android keep restarting?"],[3,"Why aren’t my iPhone notifications showing up?"],[3,"How can I check what’s using my phone storage?"]],
+"Accessories":[[4,"Why is sound only coming from one earbud?"],[2,"Why are my printouts streaky?"],[4,"Why won’t my Bluetooth headphones pair?"],[1,"Why does my wireless mouse keep freezing?"]],
+"Apps":[[5,"Why is my email stuck in the outbox?"],[5,"Why won’t my browser download files?"],[5,"Why won’t my camera work in Teams?"],[5,"What does a sync error in OneDrive mean?"]]
+};
+
+function Illustration(){
+  return <svg viewBox="0 0 420 300" aria-hidden="true" className="art">
+    <defs>
+      <linearGradient id="face" x2="1" y2="1"><stop stopColor="#306dbd"/><stop offset=".45" stopColor="#133877"/><stop offset="1" stopColor="#111a51"/></linearGradient>
+      <linearGradient id="edge"><stop stopColor="#93fbff"/><stop offset=".52" stopColor="#408aff"/><stop offset="1" stopColor="#9769ff"/></linearGradient>
+      <radialGradient id="halo"><stop stopColor="#146aff" stopOpacity=".65"/><stop offset="1" stopColor="#225aff" stopOpacity="0"/></radialGradient>
+      <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#79beff" opacity=".34"/></pattern>
+      <filter id="light" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
+      <path id="plate" d="M-102 -5 Q-111 0 -102 5 L-9 57 Q0 62 9 57 L102 5 Q111 0 102 -5 L9 -57 Q0 -62 -9 -57Z"/>
+    </defs>
+    <ellipse cx="210" cy="154" rx="205" ry="144" fill="url(#dots)"/>
+    <ellipse cx="210" cy="154" rx="210" ry="146" fill="url(#halo)"/>
+    <g transform="translate(210 162)">
+      {[1,-1].map(x=>[1,-1].map(y=><g key={x+":"+y} transform={`scale(${x} ${y})`} stroke="#3d88ef" strokeWidth="1.3" fill="none">
+        <path d="M20 27L119 82H154M47 18L163 82M67 10L148 55H184M85 0L150 36H170L198 20M5 40L74 79V101L110 121" opacity=".65"/>
+        {[[154,82],[184,55],[198,20],[110,121]].map(([a,b])=><circle key={a} cx={a} cy={b} r="2.7" fill="#91ebff"/>)}
+      </g>))}
+      {[36,14,-10,-34].map(y=><g key={y} transform={`translate(0 ${y})`}>
+        <use href="#plate" y="9" fill="#08193f" stroke="url(#edge)" strokeWidth="2"/>
+        <use href="#plate" fill="url(#face)" stroke="#427dff" strokeWidth="7" filter="url(#light)"/>
+        <use href="#plate" fill="url(#face)" stroke="url(#edge)" strokeWidth="2"/>
+      </g>)}
+      <g transform="translate(0 -34)">
+        <use href="#plate" transform="scale(.85)" fill="none" stroke="#83caff" opacity=".5"/>
+        <g transform="matrix(1 .54 -.94 .58 0 1)" fill="white" fontWeight="800" fontSize="56" textAnchor="middle">
+          <text y="19" filter="url(#light)" fill="#69eaff">AI</text><text y="19">AI</text>
+        </g>
+      </g>
+    </g>
+    <g id="desktop-silhouette" transform="translate(15 27)" strokeLinejoin="round">
+      <rect x="1" y="1" width="114" height="74" rx="8" fill="#1265da" filter="url(#light)"/>
+      <path d="M48 71H68L72 90H86Q90 90 90 95H26Q26 90 30 90H44Z" fill="#102753" stroke="url(#edge)" strokeWidth="2"/>
+      <rect width="116" height="77" rx="8" fill="#050f26" stroke="url(#edge)" strokeWidth="2.8"/>
+      <rect x="7" y="7" width="102" height="56" rx="3" fill="url(#face)"/>
+      <path d="M8 8H75L20 62H8Z" fill="#9bdcff" opacity=".08"/>
+      <path d="M25 25L36 35L25 45M43 45H60" fill="none" stroke="#8ceaff" strokeWidth="3.5" strokeLinecap="round"/>
+      <circle cx="58" cy="70" r="2" fill="#7df6ff"/>
+    </g>
+    <g id="repair-wrench" transform="translate(302 172) scale(1.04)" strokeLinejoin="round">
+      <defs>
+        <path id="spanner" fillRule="evenodd" d="M65 5A28 28 0 0 0 39 42L4 77A13 13 0 0 0 23 96L58 61A28 28 0 0 0 95 30L77 48L59 43L54 25L73 6Q69 5 65 5ZM14 81A5 5 0 1 0 14 91A5 5 0 1 0 14 81Z"/>
+      </defs>
+      <use href="#spanner" fill="#426bff" stroke="#347dff" strokeWidth="6" filter="url(#light)"/>
+      <use href="#spanner" y="4" fill="#152e76" stroke="#6f6efa" strokeWidth="2"/>
+      <use href="#spanner" fill="url(#edge)" stroke="#bcf4ff" strokeWidth="2"/>
+      <path d="M24 76L49 51" stroke="#204a98" strokeWidth="5" strokeLinecap="round"/>
+    </g>
+  </svg>
+}
+
+
+

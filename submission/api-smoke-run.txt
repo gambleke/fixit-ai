@@ -1,0 +1,15 @@
+Local production API smoke check (Windows; Node.js 26.8.1; Next.js 16.5.1)
+
+GET /api/diagnose -> HTTP 200
+{"status":"ok","agentBackend":true,"modelConfigured":false,"fallbackAvailable":true}
+
+POST /api/diagnose with a normal Wi-Fi troubleshooting question -> HTTP 200
+mode: Local recovery
+stoppedBy: quality_gate_passed
+agent trace events: 7
+Result: returned the local Wi-Fi procedure and a focused follow-up question.
+
+POST /api/diagnose with {"messages":[]} -> HTTP 400
+Result: malformed input rejected.
+
+No live Gemini call was made in this local smoke check because no API key was configured in the isolated submission copy. Gemini failure recovery is covered by the scripted test suite.
