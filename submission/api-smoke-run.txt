@@ -1,15 +1,17 @@
-Local production API smoke check (Windows; Node.js 26.8.1; Next.js 16.5.1)
+﻿2026-12-18T01:05:40.081Z https://fixit-ai-murex.vercel.app/api/diagnose
+empty 400 undefined undefined 220ms Send an odd-numbered conversation of up to 21 messages; each must be 1-3,000 characters.
+There is smoke coming from my laptop 200 Local recovery safety_escalation 118ms Stop troubleshooting. If you can do so without approaching the hazard, power the device off and unplug it. Move away from smoke, fire, spark
+My Windows 11 laptop connects to Wi-Fi but websites will not load. 200 Local recovery quality_gate_passed 17141ms Wi-Fi connected but no internet
 
-GET /api/diagnose -> HTTP 200
-{"status":"ok","agentBackend":true,"modelConfigured":false,"fallbackAvailable":true}
+1. Check whether another device can reach the internet on the same Wi-Fi.
+2. On the affected device, turn W
 
-POST /api/diagnose with a normal Wi-Fi troubleshooting question -> HTTP 200
-mode: Local recovery
-stoppedBy: quality_gate_passed
-agent trace events: 7
-Result: returned the local Wi-Fi procedure and a focused follow-up question.
+Local two-turn test 2026-12-18T01:06:31.721Z
+Firefox freezes when I open a new tab on Windows 11 200 Gemini multi-agent quality_gate_passed It can be frustrating when Firefox freezes right when you are trying to open a new tab. 
 
-POST /api/diagnose with {"messages":[]} -> HTTP 400
-Result: malformed input rejected.
+To help me narrow down what might be causing this, could you tell me if Firefox freezes completely and requires you to close it, or does it just affect that single tab while the rest of the browser keeps working?
+I tried that and it still freezes. What next? 200 Gemini multi-agent quality_gate_passed Let's check if hardware acceleration is contributing to the freezes. 
 
-No live Gemini call was made in this local smoke check because no API key was configured in the isolated submission copy. Gemini failure recovery is covered by the scripted test suite.
+Please try opening Firefox, clicking the three horizontal lines in the top-right corner to open the menu, selecting **Settings**, staying on the **General** panel, scrolling down to the **Performance** section, unchecking the box for **Use recommended performance settings**, and then unchecking the box for **Use hardware acceleration when available**. After doing that, restart Firefox and see if opening a new tab still causes a freeze.
+
+What happens when you try to open a new tab after disabling hardware acceleration?

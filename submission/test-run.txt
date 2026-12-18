@@ -1,17 +1,22 @@
-Γ£ö normal Wi-Fi task retrieves a matching procedure and stops (2.3886ms)
-Γ£ö malformed, excessive, and out-of-order messages are rejected (0.2331ms)
-Γ£ö ambiguous issue stops for clarification (0.5945ms)
-Γ£ö physical hazard bypasses routine planning (0.2154ms)
-Γ£ö Gemini failure recovers to local procedure (0.3699ms)
-Γ£ö knowledge tool failure is logged and results in safe clarification (0.145ms)
-Γ£ö agent handoffs finish when independent quality gates pass (0.3914ms)
-Γ£ö critic triggers no more than one revision (0.3392ms)
-Γ£ö unknown terms do not accidentally match a KB record (0.1947ms)
-Γä╣ tests 9
-Γä╣ suites 0
-Γä╣ pass 9
-Γä╣ fail 0
-Γä╣ cancelled 0
-Γä╣ skipped 0
-Γä╣ todo 0
-Γä╣ duration_ms 129.6078
+﻿Gemini workflow failed 0 Error
+✔ normal Wi-Fi task retrieves a matching procedure and stops (5.2343ms)
+✔ malformed, excessive, and out-of-order messages are rejected (0.6923ms)
+✔ ambiguous issue stops for clarification (1.2206ms)
+✔ physical hazard bypasses routine planning (0.2918ms)
+✔ Gemini failure recovers to local procedure (1.7394ms)
+✔ knowledge tool failure is logged and results in safe clarification (0.2465ms)
+✔ agent handoffs finish when independent quality gates pass (1.3215ms)
+✔ critic triggers no more than one revision (0.4491ms)
+✔ unknown terms do not accidentally match a KB record (0.2159ms)
+✔ device names do not override the Wi-Fi issue (0.3097ms)
+✔ Firefox and firewall do not trigger physical danger (1.8007ms)
+✔ accept a previous long model reply (0.2281ms)
+✔ recover a temporary Gemini outage without losing the chat (457.6466ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 625.803

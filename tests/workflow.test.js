@@ -12,3 +12,18 @@ test("knowledge tool failure is logged and results in safe clarification",async(
 test("agent handoffs finish when independent quality gates pass",async()=>{const ai=fakeAI(['{"category":"wifi","device":"laptop","missing_context":false,"hypothesis":"router or device"}',"Check whether another device on the same Wi-Fi has internet. What happens?",'{"safe":true,"note":"Reversible check"}','{"critical_gap":false,"note":"Clear first check","revision_instruction":"none"}']);const r=await runWorkflow(one("Wi-Fi no internet"),{ai});assert.equal(r.mode,"Gemini multi-agent");assert.equal(r.stoppedBy,"quality_gate_passed");assert.equal(r.revisions,0);assert.ok(r.events.some(e=>e.agent==="Critic"&&e.status==="pass"))});
 test("critic triggers no more than one revision",async()=>{const ai=fakeAI(['{"category":"audio","device":"PC","missing_context":false,"hypothesis":"output selection"}',"Try checking sound settings.",'{"safe":true,"note":"Safe"}','{"critical_gap":true,"note":"No expected result","revision_instruction":"Add expected result and ask which output is selected"}',"Open sound settings and check whether headphones are selected as output. Tell me which output is selected."]);const r=await runWorkflow(one("No sound from headphones"),{ai});assert.equal(r.revisions,MAX_REVISIONS);assert.equal(r.stoppedBy,"revision_cap_reached");assert.ok(r.events.some(e=>e.agent==="Revision Agent"&&e.status==="ok"))});
 test("unknown terms do not accidentally match a KB record",()=>{assert.equal(retrieveGuidance("Can you help me figure out what is happening?"),null)});
+test("device names do not override the Wi-Fi issue",()=>assert.equal(retrieveGuidance("My Windows laptop cannot connect to Wi-Fi").id,"wifi-offline"));
+test("Firefox and firewall do not trigger physical danger",async()=>{
+ for(const issue of ["Firefox freezes","Firewall settings"]){
+   const r=await runWorkflow(one(issue));
+   assert.notEqual(r.stoppedBy,"safety_escalation");
+ }
+ assert.equal((await runWorkflow(one("Laptop caught fire"))).stoppedBy,"safety_escalation");
+});
+test("accept a previous long model reply",()=>{
+ assert.ok(validateMessages([...one("wifi"),{role:"assistant",text:"a".repeat(5000)},...one("still offline")]));
+});
+test("recover a temporary Gemini outage without losing the chat",async()=>{
+ const ai=fakeAI([Object.assign(new Error("unavailable"),{status:503}),'{"category":"network"}',"Check Wi-Fi settings.",'{"safe":true}','{"critical_gap":false}']);
+ assert.equal((await runWorkflow(one("wifi"),{ai})).mode,"Gemini multi-agent");
+});

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import {useState,useRef,useEffect} from "react";
 
 export default function Home(){
@@ -6,7 +6,6 @@ export default function Home(){
   const [draft,setDraft]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [trace,setTrace]=useState([]);
   
   const end=useRef(null);
   const input=useRef(null);
@@ -20,11 +19,10 @@ export default function Home(){
     setMessages(next); setBusy(true); setDraft(""); setError("");
     try{
       const res=await fetch("/api/diagnose",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({messages:next.length>21?[next[0],next[1],...next.slice(-19)]:next})});
+        body:JSON.stringify({messages:(next.length>21?[next[0],next[1],...next.slice(-19)]:next).map(({role,text})=>({role,text}))})});
       const data=await res.json();
       if(!res.ok || !data.reply) throw Error(data.error);
-      setMessages([...next,{role:"assistant",text:data.reply,mode:data.mode}]);
-      setTrace(data.events ?? []);
+      setMessages([...next,{role:"assistant",text:data.reply,mode:data.mode,events:data.events}]);
     }catch(err){
       setMessages(messages); setDraft(text); setError(err.message || "Couldn’t get a reply. Please try again.");
     }finally{setBusy(false)}
@@ -33,7 +31,7 @@ export default function Home(){
   const chat=messages.length>0;
   return <main id="top" className={chat?"chat":""}>
     <header><strong><i>✦</i> FixIt <em>AI</em></strong>
-    {chat?<button disabled={busy} onClick={()=>{setMessages([]);setTrace([]);setError("");setDraft("")}}>＋ New issue</button>:<a href="#questions">Browse questions ↓</a>}</header>
+    {chat?<button disabled={busy} onClick={()=>{setMessages([]);setError("");setDraft("")}}>＋ New issue</button>:<a href="#questions">Browse questions ↓</a>}</header>
     {!chat && <section className="hero">
       <div><small>AI TECH SUPPORT</small>
       <h1>Let’s fix your tech<br/><em>together.</em></h1>
@@ -41,9 +39,18 @@ export default function Home(){
       <Illustration/>
     </section>}
     {chat && <section className="thread" aria-live="polite">
-      {messages.map((m,i)=><div key={i} className={m.role}>{m.mode && <small>✦ FixIt AI · {m.mode}</small>}{m.text.split(/(\*\*[^*]+\*\*)/g).map((part,j)=>j%2?<b key={j}>{part.slice(2,-2)}</b>:part)}</div>)}
-      {busy && <p>Running the support team and checking local guidance.</p>}
-      {trace.length>0 && <details className="agent-panel" open><summary>Agent handoffs &amp; tool log</summary><ol>{trace.map((item,i)=><li key={i}><b>{item.agent}</b><span> · {item.action} ({item.status})</span><small>{item.summary}</small></li>)}</ol></details>}
+      {messages.map((m,i)=><div key={i} className={m.role}>{m.mode && <small>✦ FixIt AI · {m.mode}</small>}{m.text.split(/(\*\*[^*]+\*\*)/g).map((part,j)=>j%2?<b key={j}>{part.slice(2,-2)}</b>:part)}
+        {m.role==="assistant" && m.events?.length>0 && (
+          <details className="handoff">
+            <summary>Agent details</summary>
+            <ol>{m.events.map((e,index)=>(
+              <li key={index}><b>{e.agent}</b> · {e.action.replaceAll("_"," ")} ({e.status})<br/>{e.summary}</li>
+            ))}</ol>
+          </details>
+        )}
+      </div>)}
+      {busy && <p>Checking your issue…</p>}
+
       <span ref={end}/>
     </section>}
     <footer>
@@ -131,6 +138,4 @@ function Illustration(){
     </g>
   </svg>
 }
-
-
 

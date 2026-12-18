@@ -1,124 +1,135 @@
 \documentclass[11pt]{article}
-\usepackage[margin=0.82in]{geometry}
-\usepackage{booktabs,tabularx,array,enumitem,hyperref,xcolor}
-\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
-\setlength{\parskip}{5pt}
-\setlength{\parindent}{0pt}
-\title{FixIt AI: A Bounded Multi-Agent Workflow for Technical Troubleshooting}
-\author{Kedan Gamble}
-\date{Final Project Report \\ December 17, 2026}
+\usepackage[letterpaper,margin=.95in,headheight=16pt]{geometry}
+\usepackage{booktabs,tabularx,array,xcolor,hyperref,fancyhdr}
+\definecolor{ink}{HTML}{102448}
+\definecolor{blue}{HTML}{165DB4}
+\hypersetup{colorlinks=true,urlcolor=blue,citecolor=blue,pdftitle={FixIt AI | A bounded troubleshooting workflow},pdfauthor={Kedan Gamble}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{blue} FIXIT AI \quad / \quad SYSTEMS REPORT}
+\fancyhead[R]{\small\sffamily Kedan Gamble}
+\fancyfoot[L]{\small\sffamily December 17, 2026}\fancyfoot[R]{\small\sffamily\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\newcommand{\head}[1]{\par{\Large\bfseries\sffamily\color{ink}#1\par}}
+\newcommand{\sub}[1]{\par{\large\bfseries\sffamily\color{blue}#1\par}}
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
 \begin{document}
-\maketitle
-\begin{abstract}
-FixIt AI is a web application that turns a technical-support question into a small, safe diagnostic workflow. It extends the midterm single-response Gemini prototype with role-specific agent handoffs, a local troubleshooting-data tool, safety and quality review, one conditional revision, visible run traces, and deterministic recovery when Gemini or the knowledge lookup is unavailable. A nine-case scripted test suite passed. The optimized production build and local API smoke checks also passed. A conservative comparison counts one model response role in the midterm and up to five role calls in the final workflow, a fivefold increase in the maximum number of model-role invocations. This is an orchestration-capacity comparison, not a measured fivefold increase in diagnostic accuracy. At the time of this report, the existing Vercel URL still serves the older build; the updated app has not yet been deployed.
-\end{abstract}
+{\Huge\sffamily\bfseries\color{ink}FixIt AI\par}
+{\LARGE\sffamily\color{ink}A bounded workflow for technical support\par}
+{\sffamily Kedan Gamble \quad / \quad Final project \quad / \quad December 2026\par}
+\textbf{Live application}\quad \url{https://fixit-ai-murex.vercel.app/}\\
+\textbf{Source repository}\quad \url{https://github.com/gambleke/fixit-ai}
 
-\textbf{Keywords:} technical support, multi-agent systems, JavaScript, Next.js, bounded revision, Gemini
+\sub{Abstract}
+A troubleshooting assistant must decide what to ask next when an initial suggestion fails. FixIt AI uses a conversation, a five-record knowledge base and role-specific Gemini prompts to choose a reversible check. A coordinator limits revision to one pass and can return local guidance when generation fails. All 13 automated cases passed. Two turns of a local Firefox conversation reached Gemini. A hosted Wi-Fi request instead returned local guidance after 17.1 seconds. These observations demonstrate distinct execution paths. Repair success and user satisfaction remain unmeasured.
 
-\section{Introduction}
-The midterm FixIt AI prototype accepted a technical problem, sent the conversation to Gemini, and displayed the answer. That was useful as a chat interface, but it did not expose an agent handoff, an evidence tool, a critic, a safety gate, or a controlled revision process. The final project adds those features while keeping the user in control: the system offers a check and expected observation, but it does not inspect or operate the user's device.
+\sub{Research question}
+Can the system use a reported observation to change its next recommendation while preserving explicit stopping conditions for hazards, incomplete information and unavailable services?
 
-The workflow uses a fixed chain for predictable support steps and an agent review loop when a gap remains. The chain and review loop are implemented directly in JavaScript on Next.js route handlers, using the Google GenAI JavaScript SDK for role-specific model calls. The current project source and repository are linked below. The public Vercel URL is retained as a reference, but it is the pre-update version.
+\sub{Interaction design}
+A user can describe a symptom or choose a question from six topic groups. The response explains a likely cause, a check and an expected observation. Each answer has a collapsed \emph{Agent details} control so the user can inspect handoffs without losing the instructions. The user performs each action. The application has no remote access to the device.
 
-\begin{itemize}[nosep]
-\item Repository: \url{https://github.com/gambleke/fixit-ai}
-\item Existing Vercel URL (older version): \url{https://fixit-ai-kayg.vercel.app/}
-\end{itemize}
+\sub{Example}
+In the local test, a user reported that Firefox froze when opening a tab on Windows 11. After the user reported that the first suggestion had failed, the next response investigated hardware acceleration. A previous substring test had mistaken Firefox for a physical fire. The regression suite now checks both Firefox and a real fire report.
 
-\section{System Architecture}
-The browser sends a bounded conversation to the Next.js API route. The route validates the alternating user/assistant messages, searches a curated local JSON knowledge base, and then invokes specialist roles when Gemini is configured. Responses carry an event trace so the interface can show handoffs, tool status, review results, and the stopping reason.
-
-\begin{center}
-\small
-\begin{tabularx}{0.96\linewidth}{@{}p{0.20\linewidth}X@{}}
-\toprule
-\textbf{Role or component} & \textbf{Input and responsibility} \\
-\midrule
-Coordinator & Validates scope, orders calls, controls recovery, and stops on defined gates. \\
-Diagnostician & Classifies the issue and records missing context. \\
-Knowledge Tool & Searches five curated procedures in \texttt{data/troubleshooting.json}; returns safe checks and cautions. \\
-Solution Planner & Drafts the first reversible check with its expected observation. \\
-Safety Reviewer & Checks for destructive, secret-seeking, hazardous, or unsupported advice. \\
-Critic & Checks relevance, actionability, expected result, and whether one focused question remains. \\
-Revision Agent & Revises once if the critic reports a critical gap. \\
-Local recovery & Uses the knowledge tool and conservative rules when Gemini is missing or fails. \\
-\bottomrule
-\end{tabularx}
-\end{center}
-
-\textbf{Handoff sequence:} user issue $\rightarrow$ Diagnostician $\rightarrow$ local knowledge lookup $\rightarrow$ Solution Planner $\rightarrow$ Safety Reviewer $\rightarrow$ Critic $\rightarrow$ optional Revision Agent $\rightarrow$ Coordinator stop. The UI displays a sanitized event list. Trace summaries omit raw prompts and credentials.
-
-\subsection{Stopping and recovery rules}
-The chain stops early when a physical-hazard phrase is detected, when required context is absent, or when review passes. If the Critic finds a critical gap, one revision is allowed and then the Coordinator stops. The maximum is five Gemini model calls per request: triage, plan, safety review, critique, and one revision. The knowledge lookup is a local tool action and does not count as a model call. If Gemini fails, the coordinator uses local recovery; if a lookup fails or finds no procedure, the system asks for clarification. For hazards such as smoke, fire, sparks, electric shock, exposed wires, or a swollen battery, routine troubleshooting stops and the reply escalates.
-
-\section{Implementation}
-The app uses Next.js 16.5.1, React 19.3.0, JavaScript, and the Google GenAI SDK. The API key is read only on the server from \texttt{GEMINI\_API\_KEY} or \texttt{GOOGLE\_API\_KEY}. The default Gemini model is configurable through \texttt{GEMINI\_MODEL}. The local knowledge base supports Wi-Fi, slow startup, printer offline, no audio, and application crashes. It does not execute shell commands, change settings, or store chat history.
-
-\textbf{Dependencies:} Next.js, React, React DOM, \texttt{@google/genai}, ESLint, and \texttt{eslint-config-next}. Axios and Express remain in the starter package manifest but are not used by this app. Installation is through \texttt{npm install}; the server key belongs in an ignored local \texttt{.env.local} file or a Vercel server-side environment variable. The setup and deployment steps are in the project README.
-
-\section{Evaluation Method}
-Tests use Node's built-in test runner. Agent-path tests inject fixed model responses so that handoffs, review, revision, and stopping can be repeated without a live API key. Other cases run the deterministic local path. This validates orchestration and error handling; it does not measure the factual quality of live Gemini answers. The actual output is retained in \texttt{submission/test-run.txt}, and a representative sanitized trace is in \texttt{logs/sanitized-agent-trace.json}.
+\newpage
+\head{1 \quad Architecture and implementation}
+The React client sends conversation turns to a Next.js route handler \cite{next}. The server validates the message sequence and coordinates model calls through the Google SDK \cite{sdk}. The browser receives a response, execution mode, event list, revision count and stop reason.
 
 \begin{center}
-\small
-\begin{tabularx}{0.98\linewidth}{@{}p{0.06\linewidth}p{0.39\linewidth}p{0.12\linewidth}X@{}}
+\setlength{\fboxsep}{8pt}
+\colorbox{ink}{\parbox{.92\linewidth}{\centering\color{white}\sffamily Browser chat $\rightarrow$ API validation $\rightarrow$ knowledge lookup and hazard check}}
+\par{\color{blue}$\downarrow$}\par
+\colorbox{blue!9}{\parbox{.92\linewidth}{\centering\sffamily Diagnostician $\rightarrow$ Solution Planner $\rightarrow$ Safety Reviewer $\rightarrow$ Critic}}
+\par{\color{blue}$\downarrow$}\par
+\colorbox{blue!9}{\parbox{.92\linewidth}{\centering\sffamily Accept draft or revise once $\rightarrow$ reply and per-turn trace}}
+\end{center}
+{\small\textbf{Figure 1.} Normal generation path. Hazards, clarification and unavailable services can end a turn before the final stage.}
+
+\sub{Data and control flow}
+\begin{tabularx}{\linewidth}{@{}p{.25\linewidth}X@{}}
 \toprule
-\textbf{ID} & \textbf{Scenario} & \textbf{Result} & \textbf{Observed behavior} \\
-\midrule
-T1 & Normal Wi-Fi issue & Pass & Local tool returned a matching procedure; quality gates passed. \\
-T2 & Invalid shape, order, or message length & Pass & Validator rejected malformed inputs and accepted a valid user issue. \\
-T3 & Vague issue & Pass & Chain stopped and asked for device and symptom context. \\
-T4 & Smoke hazard & Pass & Safety gate escalated before planner call. \\
-T5 & Simulated Gemini outage & Pass & Coordinator recorded recovery and returned local guidance. \\
-T6 & Knowledge tool failure & Pass & Failure appeared in trace; workflow asked for clarification. \\
-T7 & Scripted agent chain with passing review & Pass & Diagnostician, planner, safety reviewer, and critic handed off; coordinator stopped. \\
-T8 & Critic reports a gap & Pass & Revision Agent ran once; coordinator stopped at the revision cap. \\
-T9 & Unmatched wording & Pass & Keyword boundary check avoided a false category match. \\
+\textbf{Component}&\textbf{Decision or artifact}\\\midrule
+Client and API & Send at most 21 alternating messages. User text is limited to 3,000 characters and prior assistant replies to 5,000.\\
+Knowledge tool & Rank keyword matches across Wi-Fi, startup, printer, audio and application problems. No match yields no record.\\
+Diagnostician & Describe the category, device, missing context and hypothesis. A short, ambiguous initial question can trigger clarification.\\
+Planner and reviewers & Combine triage with retrieved guidance. Check for unsafe advice and gaps in the proposed diagnostic step.\\
+Coordinator & Reject an unsafe draft, accept a reviewed draft, or request one revision. A transient failure may trigger one retry per role.\\
 \bottomrule
 \end{tabularx}
-\end{center}
 
-\textbf{Result:} 9 passed, 0 failed, 0 skipped. These are deterministic harness results. No live Gemini response was used in the scripted cases. Separately, \texttt{npm run build} completed successfully. A local production-server smoke test returned HTTP 200 from \texttt{GET /api/diagnose}, handled a normal Wi-Fi question through the local recovery chain with seven trace events and a quality-gate stop, and rejected an empty conversation with HTTP 400. The actual captured summary is in \texttt{submission/api-smoke-run.txt}. The hosted Vercel deployment still requires verification.
+\sub{Boundaries}
+The roles share a model, so their errors may be correlated. A revision receives a hazard-pattern check without a second full reviewer pass. Recovery can offer a static procedure or request context. It cannot independently verify the condition of a device.
 
-\section{Midterm Comparison and Fivefold Improvement}
-The inspected midterm API made one typical Gemini generation call for an issue. The final workflow defines five specialist model roles, with the Revision Agent called only when review requires it. This provides a clear quantitative proxy for the requested improvement:
+\newpage
+\head{2 \quad Evaluation and midterm comparison}
+\sub{Method}
+The Node test runner \cite{node} executed 13 cases against the local code. Tests used scripted model outputs or deterministic local behavior. Separate HTTP requests exercised the public endpoint and a local server with live Gemini access. The hosted measurements are individual observations taken before the submission update. They do not estimate service reliability.
 
-\begin{center}
-\begin{tabularx}{0.87\linewidth}{@{}lrrX@{}}
+\begin{tabularx}{\linewidth}{@{}Xr@{}}
 \toprule
-\textbf{Measure} & \textbf{Midterm} & \textbf{Final} & \textbf{Comparison} \\
-\midrule
-Specialist model roles & 1 & 5 & 5x maximum role coverage \\
-Model calls on a normal passing review & 1 & 4 & 4x \\
-Maximum model calls when revision is needed & 1 & 5 & 5x maximum \\
-Local data-tool action & 0 & 1 & Added retrieval and visible result \\
-Review/revision loop & 0 & 1 bounded revision & Safety gate, critic, and explicit stopping \\
-Sanitized per-run handoff trace & 0 & 1 trace & Agent output, tool status, and stop reason visible \\
+\textbf{Automated checks grouped by purpose}&\textbf{Passed}\\\midrule
+Retrieval, unknown terms and device-name interference&3/3\\
+Message validation, ambiguous input and long reply history&3/3\\
+Physical danger and false matches for Firefox or firewall&2/2\\
+Model failure, tool failure and temporary outage recovery&3/3\\
+Role handoffs and the single-revision limit&2/2\\\midrule
+\textbf{Total}&\textbf{13/13}\\\bottomrule
+\end{tabularx}
+
+\sub{Observed behavior}
+\begin{tabularx}{\linewidth}{@{}p{.32\linewidth}X@{}}
+\toprule
+\textbf{Probe}&\textbf{Observed result}\\\midrule
+Hosted, empty transcript & HTTP 400 in 220 ms. Validation rejected the input.\\
+Hosted, laptop smoke & HTTP 200 in 118 ms. The hazard gate stopped normal troubleshooting.\\
+Hosted, Wi-Fi failure & HTTP 200 in 17,141 ms. The local procedure suggested comparing devices. Gemini generation was not confirmed.\\
+Local, Firefox follow-up & Both requests returned HTTP 200 in Gemini mode. The second response used the reported failure to propose another check.\\
 \bottomrule
 \end{tabularx}
-\end{center}
 
-The fivefold figure counts the maximum number of specialized model-role invocations compared with the midterm's single typical response call. It is not a fivefold claim about accuracy, speed, or user satisfaction. The project did not run a blinded quality comparison or recruit users; those would be needed to support a quality-improvement claim.
+\sub{Midterm baseline}
+The earlier project report describes the midterm as a single-response Gemini prototype. It supplied one answer per turn. The final design separates four routine roles and an optional fifth revision role, adds retrieval and exposes stop decisions. The maximum role count is five times the baseline. Retries may increase network calls. No paired accuracy benchmark or midterm timing data were available.
 
-\section{Limitations and Deployment Status}
-The local knowledge base is intentionally small, and keyword retrieval can miss phrasing or return a broad match. The roles use the same Gemini model with different prompts rather than independently trained or independently hosted agents. The scripted tests exercise the workflow with canned model responses, so they do not establish that a live model will always return valid JSON or safe advice. A live Gemini request and hosted-backend check remain necessary after deployment.
+\sub{Threats to validity}
+A successful HTTP response can conceal model unavailability. Future evaluation should report recovery frequency, median latency and verified resolutions on the same labeled issues for both versions.
 
-The current public deployment at \url{https://fixit-ai-kayg.vercel.app/} still shows the earlier diagnosis interface and must not be presented as the updated final app. The final source is prepared in the submission folder. The updated Vercel deployment and repository update are pending. Before submission, publish the updated source, configure server-side \texttt{GEMINI\_API\_KEY}, verify the live backend health response, and replace this legacy URL with the successful new deployment URL.
+\newpage
+\head{3 \quad Reproduction and project artifacts}
+\sub{Setup}
+Use Node.js 22.12 or newer and npm. Tests ran with Node.js 26.8.1 and npm 11.19.0. From PowerShell in a new directory, run
+\begin{verbatim}
+git clone https://github.com/gambleke/fixit-ai.git
+cd fixit-ai
+npm ci
+Copy-Item .env.example .env.local
+\end{verbatim}
+\begingroup\raggedright Set \file{GEMINI_API_KEY} in \file{.env.local} for model access. The local test used \file{GEMINI_MODEL=gemini-flash-lite-latest}. Set \file{FIXIT_MOCK_AI=0} for Gemini or 1 to force local recovery. Keep credentials out of Git. Run \file{npm run dev -- --webpack -p 3011} and visit \url{http://localhost:3011/}. In a second terminal run \file{npm test}. Compile with \file{tectonic FixItAI_Final_Report.tex}.\par\endgroup
 
-\section{Conclusion}
-FixIt AI turns the midterm single-response chat into a bounded troubleshooting workflow with specialist handoffs, a meaningful local data tool, safety and quality review, conditional revision, visible traces, and recovery rules. The nine deterministic cases passed, including invalid input, tool and API failures, physical-hazard escalation, and loop termination. The production build and local backend smoke checks passed. The implementation supports a fivefold increase in maximum model-role invocations, while the report avoids claiming a measured fivefold improvement in answer quality. A hosted Vercel deployment remains required for a complete submission.
+\sub{Dependencies and evidence}
+The lockfile pins Next.js 16.5.1, React and React DOM 19.3.0, and \file{@google/genai} 2.32.0. Axios 1.21.1 and Express 5.3.0 are retained dependencies. Development tools include ESLint 9, the Next.js lint configuration and Tailwind 4.
 
-\section*{AI Use Disclosure}
-AI assistance was used to inspect the existing code, design and implement workflow changes, draft deterministic tests, and prepare this report and setup documents. The developer should review and be able to explain the implementation, the results, and the stated limitations during the presentation.
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Repository path}&\textbf{Purpose}\\\midrule
+\file{app/page.js}, \file{app/globals.css} & Chat and trace display\\
+\file{app/api/diagnose/route.js} & Server entry point\\
+\file{lib/workflow.js} & Agent coordination\\
+\file{data/troubleshooting.json} & Local guidance\\
+\file{tests/workflow.test.js} & Repeatable assertions\\
+\file{logs/sanitized-agent-trace.json} & Scripted and offline traces\\
+\file{submission/} & Report, demo and test logs\\
+\bottomrule
+\end{tabularx}
 
-\begin{thebibliography}{9}
-\bibitem{next-route}
-Vercel. (2026). \textit{Next.js Route Handlers}. \url{https://nextjs.org/docs/app/getting-started/route-handlers}.
-\bibitem{google-sdk}
-Google. (2026). \textit{Google GenAI JavaScript SDK}. \url{https://googleapis.github.io/js-genai/}.
-\bibitem{google-gemini}
-Google. (2026). \textit{Gemini API documentation}. \url{https://ai.google.dev/gemini-api/docs}.
-\bibitem{node-test}
-OpenJS Foundation. (2026). \textit{Node.js test runner}. \url{https://nodejs.org/api/test.html}.
+\sub{AI-use disclosure}
+OpenAI Codex assisted with implementation, debugging, testing, documentation and drafting this report. Gemini generated the live model responses. Scripted examples are identified separately. The tests do not establish independent expert validation.
+
+\begingroup\small
+\begin{thebibliography}{3}\setlength{\itemsep}{1pt}
+\bibitem{next} Vercel. \href{https://nextjs.org/docs/app/getting-started/route-handlers}{Next.js documentation, Route Handlers}.
+\bibitem{sdk} Google. \href{https://googleapis.github.io/js-genai/}{Google Gen AI SDK for JavaScript}.
+\bibitem{node} Node.js. \href{https://nodejs.org/api/test.html}{Test runner documentation}.
 \end{thebibliography}
+\endgroup
 \end{document}
